@@ -161,3 +161,8 @@ cython_debug/
 
 .ruff_cache/
 *.zip
+
+# Local training data and editor files
+/data/
+.vscode/
+browse.vc.db*

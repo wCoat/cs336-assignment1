@@ -10,6 +10,10 @@ from jaxtyping import Bool, Float, Int
 from torch import Tensor
 
 
+from cs336_basics import tokenizer
+from cs336_basics.tokenizer import Tokenizer
+from cs336_basics import transformer
+
 def run_linear(
     d_in: int,
     d_out: int,
@@ -28,8 +32,9 @@ def run_linear(
     Returns:
         Float[Tensor, "... d_out"]: The transformed output of your linear module.
     """
-
-    raise NotImplementedError
+    liner = transformer.Liner(d_in, d_out)
+    liner.load_state_dict({"W": weights})
+    return liner.forward(in_features)
 
 
 def run_embedding(
@@ -50,8 +55,10 @@ def run_embedding(
     Returns:
         Float[Tensor, "... d_model"]: Batch of embeddings returned by your Embedding layer.
     """
-
-    raise NotImplementedError
+    embedding = transformer.Embedding(vocab_size, d_model)
+    embedding.load_state_dict({"_embedding_vocab":weights})
+    return embedding.forward(token_ids=token_ids)
+   
 
 
 def run_swiglu(
@@ -378,7 +385,9 @@ def run_rmsnorm(
         Float[Tensor,"... d_model"]: Tensor of with the same shape as `in_features` with the output of running
         RMSNorm of the `in_features`.
     """
-    raise NotImplementedError
+    rms = transformer.RMSNorm(d_model, eps)
+    rms.load_state_dict({"_gi":weights})
+    return rms.forward(in_features)
 
 
 def run_silu(in_features: Float[Tensor, " ..."]) -> Float[Tensor, " ..."]:
@@ -559,7 +568,7 @@ def get_tokenizer(
     Returns:
         A BPE tokenizer that uses the provided vocab, merges, and special tokens.
     """
-    raise NotImplementedError
+    return Tokenizer(vocab, merges, special_tokens)
 
 
 def run_train_bpe(
@@ -589,4 +598,4 @@ def run_train_bpe(
                 representing that <token1> was merged with <token2>.
                 Merges are ordered by order of creation.
     """
-    raise NotImplementedError
+    return tokenizer(input_path, vocab_size, special_tokens)
