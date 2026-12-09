@@ -13,7 +13,7 @@ class Liner(nn.Module):
         self._dtype = dtype
         self.W = torch.empty(self._out_feature, self._in_feature, device=self._device, dtype=self._dtype)
         self._std = math.sqrt(2/(self._in_feature + self._out_feature))
-        self.W = torch.nn.Parameter(torch.nn.init.trunc_normal_(self.W, 0, self.std, -3*self._std, 3*self._std))
+        self.W = torch.nn.Parameter(torch.nn.init.trunc_normal_(self.W, 0, self._std, -3*self._std, 3*self._std))
         
     def forward(self, x:torch.Tensor) -> torch.Tensor:
         
@@ -74,5 +74,38 @@ class SwiGLU(nn.Module):
         self.w2 = Liner(in_feature = d_ff, out_feature = d_model)
         self.w3 = Liner(in_feature = d_model, out_feature = d_ff)
 
+    def SiLU(self, x:torch.Tensor):
+        return x * torch.sigmoid(x)
+
+    def forward(self, x:torch.Tensor):
+        """w2(SiLU(w1x)*w3x)"""
+        y1 = self.w1(x)#batch seq dff
+        y1 = self.SiLU(y1)
+
+        y2 = self.w3(x)
+        y3 = y1 * y2
+
+        y = self.w2(y3)
+        return y
+
+class RotaryPositionalEmbedding(nn.Module):
+    def __init__(self, theta: float, d_k: int, max_seq_len: int, device=None):
+        super.__init__()
+        self._theta = theta
+        self._d_k = d_k
+        self._max_seq_len = max_seq_len
+        self._device = device
+
+    
+    def forward(self, x:torch.Tensor):
+        position = torch.arange(self._max_seq_len).float()
+        freq = 1 / (self._theta ** (torch.arange(0, self._d_k, 2) / self._d_k))
+        angle = einops.einsum(position, freq, "pos freq -> pos freq")
+        cos = torch.cos(angle)
+        sin = torch.sin(angle)
+
+        q_even = x[..., 1::2]
+        q_odd = x[..., ::2]
 
 
+       
