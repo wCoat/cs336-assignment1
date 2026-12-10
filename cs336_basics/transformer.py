@@ -90,22 +90,42 @@ class SwiGLU(nn.Module):
 
 class RotaryPositionalEmbedding(nn.Module):
     def __init__(self, theta: float, d_k: int, max_seq_len: int, device=None):
-        super.__init__()
+        super().__init__()
         self._theta = theta
         self._d_k = d_k
         self._max_seq_len = max_seq_len
         self._device = device
 
-    
-    def forward(self, x:torch.Tensor):
         position = torch.arange(self._max_seq_len).float()
         freq = 1 / (self._theta ** (torch.arange(0, self._d_k, 2) / self._d_k))
-        angle = einops.einsum(position, freq, "pos freq -> pos freq")
+        angle = einops.einsum(position, freq, "pos, freq -> pos freq")
+
         cos = torch.cos(angle)
         sin = torch.sin(angle)
+        self.register_buffer("cos", cos, persistent=False)
+        self.register_buffer("sin", sin, persistent=False)
 
-        q_even = x[..., 1::2]
-        q_odd = x[..., ::2]
+
+    
+    def forward(self, x:torch.Tensor, token_positions):
+        
+
+        q_odd = x[..., 1::2]
+        q_even = x[..., ::2]
+
+        a = q_even * self.cos[token_positions] - q_odd * self.sin[token_positions]
+        b = q_even * self.sin[token_positions] + q_odd * self.cos[token_positions]
+
+        res = torch.stack([a, b], dim=-1)
+
+        res = einops.rearrange(res, "... pair two -> ... (pair two)")
+
+        return res
+            
 
 
-       
+def softmax(x:torch.Tensor, dim:int):
+    pass
+    
+
+
