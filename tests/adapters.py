@@ -115,7 +115,7 @@ def run_scaled_dot_product_attention(
     Returns:
         Float[Tensor, " ... queries d_v"]: Output of SDPA
     """
-    raise NotImplementedError
+    return transformer.scaled_dot_product_attention(Q, K, V, mask)
 
 
 def run_multihead_self_attention(
@@ -149,7 +149,12 @@ def run_multihead_self_attention(
         Float[Tensor, " ... sequence_length d_model"]: Tensor with the output of running your optimized, batched multi-headed attention
         implementation with the given QKV projection weights and input features.
     """
-    raise NotImplementedError
+    mulattention = transformer.Multihead_Self_Attention(d_model, num_heads)
+    mulattention.load_state_dict({"Wq.W":q_proj_weight,
+                                  "Wk.W":k_proj_weight,
+                                  "Wv.W":v_proj_weight,
+                                  "Wo.W":o_proj_weight})
+    return mulattention(in_features)
 
 
 def run_multihead_self_attention_with_rope(
@@ -189,7 +194,12 @@ def run_multihead_self_attention_with_rope(
         Float[Tensor, " ... sequence_length d_model"]: Tensor with the output of running your optimized, batched multi-headed attention
         implementation with the given QKV projection weights and input features.
     """
-    raise NotImplementedError
+    mulattention = transformer.Multihead_Self_Attention(d_model, num_heads, max_seq_len, theta)
+    mulattention.load_state_dict({"Wq.W":q_proj_weight,
+                                    "Wk.W":k_proj_weight,
+                                    "Wv.W":v_proj_weight,
+                                    "Wo.W":o_proj_weight})
+    return mulattention(in_features, token_positions)
 
 
 def run_rope(
@@ -285,7 +295,20 @@ def run_transformer_block(
         Float[Tensor, "batch sequence_length d_model"] Tensor with the output of
         running the Transformer block on the input features while using RoPE.
     """
-    raise NotImplementedError
+    transformerblock = transformer.TransformerBlock(d_model, num_heads, d_ff, max_seq_len, theta)
+    weight = {"_mulattention.Wq.W":weights["attn.q_proj.weight"],
+              "_mulattention.Wk.W":weights["attn.k_proj.weight"],
+              "_mulattention.Wv.W":weights["attn.v_proj.weight"],
+              "_mulattention.Wo.W":weights["attn.output_proj.weight"],
+              '_rmsnorm1._gi':weights["ln1.weight"],
+              '_swiglu.w1.W':weights["ffn.w1.weight"],
+              '_swiglu.w2.W':weights["ffn.w2.weight"],
+              '_swiglu.w3.W':weights["ffn.w3.weight"],
+              '_rmsnorm2._gi':weights["ln2.weight"],
+              }
+
+    transformerblock.load_state_dict(weight)
+    return transformerblock(in_features)
 
 
 def run_transformer_lm(
@@ -445,8 +468,7 @@ def run_softmax(in_features: Float[Tensor, " ..."], dim: int) -> Float[Tensor, "
         Float[Tensor, "..."]: Tensor of with the same shape as `in_features` with the output of
         softmax normalizing the specified `dim`.
     """
-    raise NotImplementedError
-
+    return transformer.softmax(in_features, dim)
 
 def run_cross_entropy(
     inputs: Float[Tensor, " batch_size vocab_size"], targets: Int[Tensor, " batch_size"]

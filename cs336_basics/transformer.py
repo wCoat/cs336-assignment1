@@ -125,7 +125,86 @@ class RotaryPositionalEmbedding(nn.Module):
 
 
 def softmax(x:torch.Tensor, dim:int):
-    pass
+    max_num = torch.amax(x, dim=dim, keepdim=True)
+    e = torch.exp(x - max_num)
+    den = torch.sum(e, dim=dim, keepdim=True)
+    res = e / den
+    return res
     
+def scaled_dot_product_attention(q:torch.Tensor, k:torch.Tensor, v:torch.Tensor, mask:torch.Tensor = None):
+    qk = einops.einsum(q, k, "... queries d_k, ... keys d_k -> ... queries keys")
+    qk = qk / math.sqrt(q.size(-1))
 
+    if mask is not None:
+        mask = torch.where(mask, 0, -torch.inf)
+        qk = qk + mask
+
+    qk = softmax(qk, -1)
+
+    qkv = einops.einsum(qk, v, "... queries keys, ... keys d_v -> ... queries d_v")
+
+    return qkv
+
+
+class Multihead_Self_Attention(nn.Module):
+    def __init__(self, d_model:int, num_heads:int, max_seq_len = None, theta = None,device = None, dtype = None):
+        super().__init__()
+        self.Wq = Liner(d_model, d_model, device, dtype)
+        self.Wk = Liner(d_model, d_model, device, dtype)
+        self.Wv = Liner(d_model, d_model, device, dtype)
+        self.Wo = Liner(d_model, d_model, device, dtype)
+        if theta is not None:
+            self.rope = RotaryPositionalEmbedding(theta, d_model // num_heads, max_seq_len)
+        else:
+            self.rope = None
+        self._num_heads = num_heads
+
+    def forward(self, x:torch.Tensor, token_positions = None):
+        Q = self.Wq(x)
+        K = self.Wk(x)
+        V = self.Wv(x)
+
+        Qi = einops.rearrange(Q, "... seq (head d) -> ... head seq d", head = self._num_heads)
+        Ki = einops.rearrange(K, "... seq (head d) -> ... head seq d", head = self._num_heads)
+        Vi = einops.rearrange(V, "... seq (head d) -> ... head seq d", head = self._num_heads)
+
+        seq_len = Qi.size(-2)
+
+        if self.rope is not None:
+            if token_positions is None:
+                token_positions = torch.arange(seq_len, device=x.device)
+            token_positions = einops.rearrange(token_positions, "... seq -> ... 1 seq")
+            Qi = self.rope(Qi, token_positions)
+            Ki = self.rope(Ki, token_positions)
+
+        mask = torch.ones(seq_len, seq_len, device = x.device, dtype=torch.bool)
+        mask = torch.tril(mask)
+
+        qkv = scaled_dot_product_attention(Qi, Ki, Vi, mask)
+        qkv = einops.rearrange(qkv, "... head seq d ->... seq (head d)")
+
+        res = self.Wo(qkv)
+        return res
+
+
+
+class TransformerBlock(nn.Module):
+    def __init__(self,d_model:int, num_heads:int, d_ff:int, max_seq_len:int, theta:float):
+        super().__init__()
+        self._mulattention = Multihead_Self_Attention(d_model, num_heads, max_seq_len, theta)
+        self._rmsnorm1 = RMSNorm(d_model)
+        self._swiglu = SwiGLU(d_model, d_ff)
+        self._rmsnorm2 = RMSNorm(d_model)
+
+    def forward(self, x:torch.Tensor, token_positions = None):
+        y = self._mulattention(self._rmsnorm1(x), token_positions) + x
+        res = self._swiglu(self._rmsnorm2(y)) + y
+
+        return res
+
+
+class Transformer(nn.Module):
+     def __init__(self,d_model:int, num_heads:int, d_ff:int, max_seq_len:int, 
+                  theta:float, vocab_size:int, context_length:int, num_layers:int):
+            super().__init__()
 
